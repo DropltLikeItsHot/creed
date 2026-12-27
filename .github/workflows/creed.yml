@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: creed-on-windows
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Unpack Creed
@@ -16,6 +20,7 @@ jobs:
             Sort-Object { [version]($_.BaseName -replace '^Creed-([\d.]+).*$', '$1') } | Select-Object -Last 1
           if (-not $zip) { throw 'Upload a Creed archive to this repository first.' }
           Write-Host "Using $($zip.Name)"
+          Add-Content $env:GITHUB_STEP_SUMMARY "Archive: $($zip.Name)`n"
           Expand-Archive $zip.FullName -DestinationPath _unpacked -Force
       - name: Get Rust
         shell: pwsh
@@ -23,14 +28,28 @@ jobs:
       - name: Check
         shell: pwsh
         run: ./_unpacked/Creed/scripts/test.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt"
+      - name: Check the worker pool with Loom
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./_unpacked/Creed/scripts/check-loom.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
       - name: Build creed.exe
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./_unpacked/Creed/scripts/build-engine.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
-      - name: Build creed-launcher.exe
+      - name: Build and open creed-launcher.exe
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./_unpacked/Creed/scripts/build-launcher.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
+      - name: Sum up
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          if (-not (Test-Path creed-log.txt)) { return }
+          $log = Get-Content creed-log.txt
+          $passed = @($log -match '^test .+ \.\.\. ok$').Count
+          $failed = @($log -match '^test .+ \.\.\. FAILED$')
+          Add-Content $env:GITHUB_STEP_SUMMARY "Tests: $passed passed, $($failed.Count) failed`n"
+          $failed | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "- $_" }
       - name: Keep the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
