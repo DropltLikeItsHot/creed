@@ -12,23 +12,30 @@ jobs:
       - name: Unpack Creed
         shell: pwsh
         run: |
-          $zip = Get-ChildItem -Filter 'Creed-0.1.0*.zip' | Select-Object -First 1
-          if (-not $zip) { throw 'Upload Creed-0.1.0.zip to this repository first.' }
+          $zip = Get-ChildItem -Recurse -Filter 'Creed-*.zip' |
+            Sort-Object { [version]($_.BaseName -replace '^Creed-([\d.]+).*$', '$1') } | Select-Object -Last 1
+          if (-not $zip) { throw 'Upload a Creed archive to this repository first.' }
+          Write-Host "Using $($zip.Name)"
           Expand-Archive $zip.FullName -DestinationPath _unpacked -Force
       - name: Get Rust
         shell: pwsh
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
       - name: Check
         shell: pwsh
-        run: ./_unpacked/Creed/scripts/test.ps1 *>&1 | Tee-Object creed-log.txt
+        run: ./_unpacked/Creed/scripts/test.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt"
       - name: Build creed.exe
+        if: ${{ !cancelled() }}
         shell: pwsh
-        run: ./_unpacked/Creed/scripts/build-engine.ps1 *>&1 | Tee-Object creed-log.txt -Append
+        run: ./_unpacked/Creed/scripts/build-engine.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
+      - name: Build creed-launcher.exe
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./_unpacked/Creed/scripts/build-launcher.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
       - name: Keep the results
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: creed-windows
           path: |
             creed-log.txt
-            _unpacked/Creed/build/engine/
+            _unpacked/Creed/build/
