@@ -36,6 +36,14 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./_unpacked/Creed/scripts/build-engine.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
+      - name: Look for anything that got slower
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $creed = './_unpacked/Creed/build/engine/creed.exe'
+          python ./_unpacked/Creed/scripts/check_performance.py $creed --archives . --keep ./_unpacked/Creed/build/measured *>&1 |
+            Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
+          if ($LASTEXITCODE -ne 0) { throw 'something got slower, or could not be measured' }
       - name: Build and open creed-launcher.exe
         if: ${{ !cancelled() }}
         shell: pwsh
