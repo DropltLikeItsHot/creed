@@ -1,0 +1,34 @@
+name: Creed on Windows
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unpack Creed
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Filter 'Creed-0.1.0*.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'Upload Creed-0.1.0.zip to this repository first.' }
+          Expand-Archive $zip.FullName -DestinationPath .
+      - name: Get Rust
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+      - name: Check
+        shell: pwsh
+        run: ./Creed/scripts/test.ps1 *>&1 | Tee-Object creed-log.txt
+      - name: Build creed.exe
+        shell: pwsh
+        run: ./Creed/scripts/build-engine.ps1 *>&1 | Tee-Object creed-log.txt -Append
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: creed-windows
+          path: |
+            creed-log.txt
+            Creed/build/engine/
