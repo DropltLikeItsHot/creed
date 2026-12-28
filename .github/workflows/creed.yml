@@ -32,7 +32,14 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./_unpacked/Creed/scripts/check-loom.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
-      - name: Build creed.exe
+      # Microsoft's checks for Direct3D 12. Without them everything else is still tried, and the log says so.
+      - name: Get Windows' Graphics Tools
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: pwsh
+        run: Add-WindowsCapability -Online -Name 'Tools.Graphics.DirectX~~~~0.0.1.0' | Out-String | Write-Host
+      - name: Build creed.exe, and draw with Direct3D 12
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./_unpacked/Creed/scripts/build-engine.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
