@@ -65,6 +65,18 @@ jobs:
           $failed = @($log -match '^test .+ \.\.\. FAILED$')
           Add-Content $env:GITHUB_STEP_SUMMARY "Tests: $passed passed, $($failed.Count) failed`n"
           $failed | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "- $_" }
+          # What was drawn and by what, how near it came, and how fast it was.
+          $drawn = @($log -match '^(> creed (draw|scene|window)|Drawn by|Compared|Checks|Lost card|Pace|Times|On the card) ?')
+          $fence = '`' * 3
+          if ($drawn) { Add-Content $env:GITHUB_STEP_SUMMARY ((@('', $fence) + $drawn + @($fence)) -join "`n") }
+      # The pictures alone, so that nobody has to look for them.
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: creed-pictures
+          path: _unpacked/Creed/build/graphics/
+          if-no-files-found: warn
       - name: Keep the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
