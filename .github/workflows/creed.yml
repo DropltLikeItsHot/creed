@@ -22,16 +22,30 @@ jobs:
           Write-Host "Using $($zip.Name)"
           Add-Content $env:GITHUB_STEP_SUMMARY "Archive: $($zip.Name)`n"
           Expand-Archive $zip.FullName -DestinationPath _unpacked -Force
+      # A script that fails says why on this page only. This has it written into the log as well, which is what gets passed on.
+      - name: Keep every reason
+        shell: pwsh
+        run: |
+          Set-Content logged.ps1 @'
+          param([Parameter(Mandatory)][string]$Script)
+          $log = Join-Path $env:GITHUB_WORKSPACE 'creed-log.txt'
+          try {
+              & $Script *>&1 | Tee-Object $log -Append
+          } catch {
+              "STEP FAILED: $Script`: $_`n$($_.ScriptStackTrace)" | Tee-Object $log -Append
+              throw
+          }
+          '@
       - name: Get Rust
         shell: pwsh
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
       - name: Check
         shell: pwsh
-        run: ./_unpacked/Creed/scripts/test.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt"
+        run: ./logged.ps1 ./_unpacked/Creed/scripts/test.ps1
       - name: Check the worker pool with Loom
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: ./_unpacked/Creed/scripts/check-loom.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
+        run: ./logged.ps1 ./_unpacked/Creed/scripts/check-loom.ps1
       # Microsoft's checks for Direct3D 12. Without them everything else is still tried, and the log says so.
       - name: Get Windows' Graphics Tools
         if: ${{ !cancelled() }}
@@ -42,7 +56,7 @@ jobs:
       - name: Build creed.exe, and draw with Direct3D 12
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: ./_unpacked/Creed/scripts/build-engine.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
+        run: ./logged.ps1 ./_unpacked/Creed/scripts/build-engine.ps1
       - name: Look for anything that got slower
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -54,7 +68,7 @@ jobs:
       - name: Build and open creed-launcher.exe
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: ./_unpacked/Creed/scripts/build-launcher.ps1 *>&1 | Tee-Object "$env:GITHUB_WORKSPACE/creed-log.txt" -Append
+        run: ./logged.ps1 ./_unpacked/Creed/scripts/build-launcher.ps1
       - name: Sum up
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -66,7 +80,7 @@ jobs:
           Add-Content $env:GITHUB_STEP_SUMMARY "Tests: $passed passed, $($failed.Count) failed`n"
           $failed | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "- $_" }
           # What was drawn and by what, how near it came, and how fast it was.
-          $drawn = @($log -match '^(> creed (draw|scene|window|pipelines|scale|play|bench|nvidia)|Drawn by|Compared|Odd pixel|Checks|Lost card|Pace|Times|Parts|Budget|On the card|Pipelines|Limit|Made anew|From the cache|It ended in order|Way|Motion|Larger|Shown|Between|Large picture|Picture|Lows|Made|NVIDIA|KEYS NOT|NOT COMPARED|Memory test|Memory |Not given back|RDNA|Lock files|First in the way|What has to be seen|Play |In memory|First frame|Ended|Launcher starts|Start \d|WRONG|creed: ) ?')
+          $drawn = @($log -match '^(> creed (draw|scene|window|pipelines|scale|play|bench|nvidia)|Drawn by|Compared|Odd pixel|Checks|Lost card|Pace|Times|Parts|Budget|On the card|Pipelines|Limit|Made anew|From the cache|It ended in order|Way|Motion|Larger|Shown|Between|Large picture|Picture|Lows|Made|NVIDIA|KEYS NOT|NOT COMPARED|Memory test|Memory |Not given back|RDNA|Lock files|First in the way|What has to be seen|Play |In memory|First frame|Ended|Launcher starts|Start \d|Runtime|Threads|Files|Library |STEP FAILED|WRONG|creed: ) ?')
           $fence = '`' * 3
           if ($drawn) { Add-Content $env:GITHUB_STEP_SUMMARY ((@('', $fence) + $drawn + @($fence)) -join "`n") }
       # The pictures alone, so that nobody has to look for them.
